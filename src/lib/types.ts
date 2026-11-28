@@ -22,10 +22,19 @@ export interface Chapter {
   blocks: Block[];
 }
 
-export type FontId = "pretendard" | "noto-serif-kr";
+export type FontId =
+  | "pretendard"
+  | "noto-sans-kr"
+  | "kopub-dotum"
+  | "noto-serif-kr"
+  | "maruburi"
+  | "kopub-batang";
+export type LatinFontId = "noto-serif" | "stix-two-text" | "source-sans-3";
 
 export interface Typography {
   bodyFont: FontId | null; // null = keep the book's original styles
+  /** 영문 짝 폰트. null = 한글 폰트의 라틴 글자. bodyFont가 있을 때만 쓰인다 */
+  latinFont: LatinFontId | null;
   /** 본문 글자 크기 (px, 절대값). null = 책 원본 크기 */
   fontSizePx: number | null;
   lineHeight: number;
@@ -40,6 +49,11 @@ export interface Typography {
   sourceOpacity: number;
   /** 본문 글자색 (#rrggbb). null = 책 원본 그대로 */
   textColor: string | null;
+  /**
+   * 코드처럼 보이는 <p>를 코딩 폰트 블록으로 (lib/code.ts). 켜면 그 문단은 번역 대신 원문을 쓴다 —
+   * 이미 번역된 것도 지우지 않고 출력에서만 뺀다. 끄면 번역이 돌아온다
+   */
+  codeBlocks: boolean;
 }
 
 /** how the editor invokes `codex exec` — per book */
@@ -61,7 +75,7 @@ export interface StoredTranslation {
   srcHash: string;
 }
 
-export type BlockFilter = "all" | "untranslated" | "machine" | "stale";
+export type BlockFilter = "all" | "untranslated" | "machine" | "stale" | "code";
 
 /** 책마다 덮던 자리 — 다른 책에 갔다 와도 이어서 작업하도록 */
 export interface WorkSession {
@@ -144,6 +158,7 @@ export interface Project {
 export function defaultTypography(): Typography {
   return {
     bodyFont: null,
+    latinFont: null,
     fontSizePx: null,
     lineHeight: 1.7,
     paraSpacingEm: 0.5,
@@ -153,6 +168,7 @@ export function defaultTypography(): Typography {
     sourceScale: 0.7,
     sourceOpacity: 0.5,
     textColor: null,
+    codeBlocks: false,
   };
 }
 

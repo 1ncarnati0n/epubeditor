@@ -1,39 +1,7 @@
-import type { FontId, Typography } from '$lib/types';
+import type { Typography } from '$lib/types';
+import { CODE_FONTS, CODE_STACK, fontById, fontFaces, fontStack, latinFontById } from '$lib/fonts';
 
-export interface FontDef {
-	id: FontId;
-	label: string;
-	family: string;
-	generic: 'serif' | 'sans-serif';
-	files: { weight: number; file: string }[]; // static/fonts/ 아래 otf 파일명
-}
-
-export const FONTS: FontDef[] = [
-	{
-		id: 'pretendard',
-		label: 'Pretendard (고딕)',
-		family: 'Pretendard',
-		generic: 'sans-serif',
-		files: [
-			{ weight: 400, file: 'Pretendard-Regular.otf' },
-			{ weight: 700, file: 'Pretendard-Bold.otf' }
-		]
-	},
-	{
-		id: 'noto-serif-kr',
-		label: 'Noto Serif KR (명조)',
-		family: 'Noto Serif KR',
-		generic: 'serif',
-		files: [
-			{ weight: 400, file: 'NotoSerifKR-Regular.otf' },
-			{ weight: 700, file: 'NotoSerifKR-Bold.otf' }
-		]
-	}
-];
-
-export function fontById(id: FontId | null): FontDef | null {
-	return FONTS.find((f) => f.id === id) ?? null;
-}
+export { fontById, latinFontById };
 
 /**
  * 미리보기와 내보내기가 공유하는 조판 CSS.
@@ -42,20 +10,13 @@ export function fontById(id: FontId | null): FontDef | null {
 export function typographyCss(
 	t: Typography,
 	urlFor: (file: string) => string,
-	format: 'opentype' | 'woff2',
 	/** 미리보기는 늘 밝은 종이 위 — 책의 다크 모드 규칙을 되받아쳐야 한다 */
 	preview = false
 ): string {
 	const font = fontById(t.bodyFont);
-	const faces = font
-		? font.files
-				.map(
-					(f) =>
-						`@font-face{font-family:'${font.family}';font-weight:${f.weight};` +
-						`src:url('${urlFor(f.file)}') format('${format}');font-display:swap;}`
-				)
-				.join('\n')
-		: '';
+	const latin = font ? latinFontById(t.latinFont) : null;
+	const faces = fontFaces([latin, font, ...(t.codeBlocks ? CODE_FONTS : [])], urlFor);
+	const stack = fontStack(font, latin);
 	/*
 	 * 대역본: 번역문 아래에 붙는 원문 (blocks.ts의 SOURCE_CLASS와 짝).
 	 *
@@ -88,7 +49,7 @@ export function typographyCss(
 	const NOTS = ':not(code):not(pre):not(kbd):not(samp):not(tt)';
 	const family = font
 		? `body, body *${NOTS}{
-	font-family:'${font.family}',${font.generic} !important;
+	font-family:${stack} !important;
 }
 `
 		: '';
@@ -142,6 +103,40 @@ export function typographyCss(
 	 * img에 height:auto를 주지 않는 이유: 인라인 수식이 style="height:1.53em"으로 높이를
 	 * 정하는데 굳이 겹칠 이유가 없다. !important도 쓰지 않아 책의 의도가 이긴다.
 	 */
+	/*
+	 * 코드 블록 (blocks.ts의 CODE_CLASS). 본문 폰트 강제가 (0,0,6)이라 클래스 하나(0,1,1)로 이긴다.
+	 * 줄마다 <p>였던 코드를 이어진 한 상자로 보이게: 이웃끼리는 간격·모서리를 없앤다 (DOM은 그대로 — 블록 id가 위치 기반이다)
+	 */
+	const code = t.codeBlocks
+		? `body .epubeditor-code, body .epubeditor-code *{
+	font-family:${CODE_STACK} !important;
+}
+body .epubeditor-code{
+	display:block !important;
+	font-size:0.85em !important;
+	line-height:1.5 !important;
+	text-indent:0 !important;
+	text-align:left !important;
+	white-space:pre-wrap !important;
+	overflow-wrap:anywhere !important;
+	hyphens:none !important;
+	margin:0 !important;
+	padding:0.15em 0.9em !important;
+	background-color:rgba(128,128,128,0.1) !important;
+}
+body :not(.epubeditor-code) + .epubeditor-code, body .epubeditor-code:first-child{
+	margin-top:1em !important;
+	padding-top:0.7em !important;
+	border-radius:4px 4px 0 0;
+}
+body .epubeditor-code:not(:has(+ .epubeditor-code)){
+	margin-bottom:1em !important;
+	padding-bottom:0.7em !important;
+	border-bottom-left-radius:4px;
+	border-bottom-right-radius:4px;
+}
+`
+		: '';
 	const previewFit = preview
 		? `pre{ overflow-x:auto; max-width:100%; }
 table{ display:block; overflow-x:auto; max-width:100%; }
@@ -161,7 +156,7 @@ body{ font-size:1rem !important; }
 `
 			: '';
 	return `${faces}
-${family}${color}${mathRevert}${previewDark}${previewFit}${size}body{
+${family}${color}${mathRevert}${previewDark}${previewFit}${size}${code}body{
 	line-height:${t.lineHeight} !important;
 	padding-left:${t.marginPercent}% !important;
 	padding-right:${t.marginPercent}% !important;

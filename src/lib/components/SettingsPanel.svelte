@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { editor, saveTypography, setDensity, type Density } from '$lib/client/state.svelte';
 	import Segmented from './Segmented.svelte';
+	import { FONTS, LATIN_FONTS } from '$lib/fonts';
 
 	const t = $derived(editor.project?.typography);
 
@@ -51,6 +52,24 @@
 				pick={(key) => saveTypography({ bilingual: key === 'both' })}
 			/>
 			<small>{t.bilingual ? '번역문 아래에 원문을 작게 병기합니다' : '원문을 번역문으로 대체합니다'}</small>
+		</div>
+
+		<div class="field">
+			<span>코드 블록</span>
+			<Segmented
+				label="코드 블록"
+				value={t.codeBlocks ? 'on' : 'off'}
+				items={[
+					{ key: 'off', label: '그대로' },
+					{ key: 'on', label: '코딩 폰트로' }
+				]}
+				pick={(key) => saveTypography({ codeBlocks: key === 'on' })}
+			/>
+			<small
+				>{t.codeBlocks
+					? '코드처럼 보이는 문단을 코딩 폰트 블록으로 — 번역 대신 원문을 씁니다 (편집 화면 "코드" 필터로 확인)'
+					: '코드처럼 보이는 문단도 일반 문단으로 둡니다'}</small
+			>
 		</div>
 
 		{#if t.bilingual}
@@ -112,8 +131,27 @@
 					})}
 			>
 				<option value="">원본 유지</option>
-				<option value="pretendard">Pretendard (고딕)</option>
-				<option value="noto-serif-kr">Noto Serif KR (명조)</option>
+				{#each FONTS as f (f.id)}
+					<option value={f.id}>{f.label}</option>
+				{/each}
+			</select>
+		</label>
+
+		<label class="field">
+			<span>영문 폰트</span>
+			<select
+				value={t.latinFont ?? ''}
+				disabled={!t.bodyFont}
+				title={t.bodyFont ? '' : '본문 폰트를 먼저 고르세요'}
+				onchange={(e) =>
+					saveTypography({
+						latinFont: (e.currentTarget.value || null) as typeof t.latinFont
+					})}
+			>
+				<option value="">한글 폰트 그대로</option>
+				{#each LATIN_FONTS as f (f.id)}
+					<option value={f.id}>{f.label}</option>
+				{/each}
 			</select>
 		</label>
 

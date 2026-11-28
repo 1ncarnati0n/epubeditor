@@ -1,5 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
-import type { Chapter } from '$lib/types';
+import type { Chapter, Typography } from '$lib/types';
+import { looksLikeCode } from '$lib/code';
 
 export const BLOCK_TAGS = [
 	'p',
@@ -43,9 +44,21 @@ export const SOURCE_CLASS = 'epubeditor-src';
  * 블록 태그에는 li·td·th·dt도 있어서 형제 li는 목록 번호를, 형제 td는 표 열을 망가뜨린다.
  * span은 phrasing content라 p 안에서도 XHTML 유효하고 display:block으로 한 줄을 차지한다.
  */
-export function injectTranslations($: CheerioAPI, chapter: Chapter, bilingual: boolean): void {
+/** 코드로 판정된 문단의 클래스 — fonts.ts의 CSS와 짝이다 */
+export const CODE_CLASS = 'epubeditor-code';
+
+export function injectTranslations(
+	$: CheerioAPI,
+	chapter: Chapter,
+	{ bilingual, codeBlocks }: Pick<Typography, 'bilingual' | 'codeBlocks'>
+): void {
 	findBlockElements($).each((j, el) => {
 		const block = chapter.blocks[j];
+		// 코드 문단: 번역을 넣지 않고 원문 그대로 블록화 — 번역된 코드는 거의 늘 망가진 코드다
+		if (codeBlocks && block && looksLikeCode(block.tag, block.sourceHtml)) {
+			$(el).addClass(CODE_CLASS);
+			return;
+		}
 		if (!block?.targetHtml || block.status === 'untranslated') return;
 		// 번역한 뒤 원문이 바뀐 블록은 넣지 않는다 — 사람이 확인할 때까지 원문을 그대로 둔다
 		if (block.stale) return;

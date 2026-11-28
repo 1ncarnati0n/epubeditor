@@ -29,8 +29,13 @@
 	import BookShelf from '$lib/components/BookShelf.svelte';
 	import JobBar from '$lib/components/JobBar.svelte';
 	import Segmented from '$lib/components/Segmented.svelte';
+	import { fontById, fontFaces, fontStack, latinFontById } from '$lib/fonts';
+	import { looksLikeCode } from '$lib/code';
 
 	let helpOpen = $state(false);
+	// 미리보기 기기 화면: 실제 리더처럼 회색 바탕 위 한 쪽. fit = 칸에 맞춤
+	type Device = 'phone' | 'tablet' | 'fit';
+	let device = $state<Device>((localStorage.previewDevice as Device) || 'phone');
 	let exporting = $state(false);
 	let exportError = $state<string | null>(null);
 
@@ -38,15 +43,17 @@
 		{ key: 'all' as const, label: '전체', count: (c: Counts) => c.total },
 		{ key: 'untranslated' as const, label: '미번역', count: (c: Counts) => c.untranslated },
 		{ key: 'machine' as const, label: '초벌', count: (c: Counts) => c.machine },
-		{ key: 'stale' as const, label: '원문 바뀜', count: (c: Counts) => c.stale }
+		{ key: 'stale' as const, label: '원문 바뀜', count: (c: Counts) => c.stale },
+		{ key: 'code' as const, label: '코드', count: (c: Counts) => c.code }
 	];
-	type Counts = { total: number; untranslated: number; machine: number; stale: number };
+	type Counts = { total: number; untranslated: number; machine: number; stale: number; code: number };
 
 	const counts = $derived.by<Counts>(() => {
-		const c = { total: 0, untranslated: 0, machine: 0, stale: 0 };
+		const c = { total: 0, untranslated: 0, machine: 0, stale: 0, code: 0 };
 		for (const b of editor.chapter?.blocks ?? []) {
 			c.total++;
 			if (b.stale) c.stale++;
+			if (looksLikeCode(b.tag, b.sourceHtml)) c.code++;
 			if (b.status === 'untranslated') c.untranslated++;
 			else if (b.status === 'machine') c.machine++;
 		}
@@ -61,15 +68,18 @@
 	}
 
 	// 조판에서 고른 서체를 편집 화면 번역 칸에도 흘려 넣는다
+	const targetFont = $derived.by(() => {
+		const t = editor.project?.typography;
+		const body = fontById(t?.bodyFont);
+		return { body, latin: body ? latinFontById(t?.latinFont) : null };
+	});
+	const targetFaces = $derived(
+		fontFaces([targetFont.latin, targetFont.body], (file) => `/fonts/${file}`)
+	);
 	$effect(() => {
-		const font = editor.project?.typography.bodyFont;
 		document.documentElement.style.setProperty(
 			'--font-target',
-			font === 'pretendard'
-				? "'Pretendard', sans-serif"
-				: font === 'noto-serif-kr'
-					? "'Noto Serif KR', serif"
-					: 'var(--font-ko)'
+			fontStack(targetFont.body, targetFont.latin) ?? 'var(--font-ko)'
 		);
 	});
 
@@ -205,6 +215,8 @@
 </script>
 
 <svelte:head>
+	<!-- 편집 칸용: 고른 폰트만 내려받는다 -->
+	{@html `<style>${targetFaces}</style>`}
 	<title>{editor.project ? `${editor.project.title} — epubeditor` : 'epubeditor'}</title>
 </svelte:head>
 
@@ -388,6 +400,22 @@
 						<BlockRow {block} />
 					{/each}
 				{:else}
+					<div class="pv">
+					<div class="pv-tools">
+						<Segmented
+							size="small"
+							label="화면"
+							value={device}
+							items={[
+								{ key: 'phone', label: '폰' },
+								{ key: 'tablet', label: '태블릿' },
+								{ key: 'fit', label: '맞춤' }
+							]}
+							pick={(key) => (device = localStorage.previewDevice = key)}
+						/>
+						<span class="pv-size">{device === 'phone' ? '360×640' : device === 'tablet' ? '560×760' : ''}</span>
+					</div>
+					<div class="stage {device}"><div class="reader">
 					{#key `${editor.chapterId}:${editor.previewRev}`}
 						<iframe
 							class="preview"
@@ -404,6 +432,8 @@
 							}}
 						></iframe>
 					{/key}
+					</div></div>
+					</div>
 				{/if}
 			</main>
 			{#if editor.settingsOpen}
@@ -636,10 +666,65 @@
 		grid-template-columns: 240px 1fr auto;
 	}
 	.preview {
+		display: block;
 		width: 100%;
 		height: 100%;
 		border: none;
 		background: white;
+	}
+	.pv {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+	}
+	.pv-tools {
+		display: flex;
+		gap: 0.6rem;
+		align-items: center;
+		padding: 0.4rem 0.8rem;
+		border-bottom: 1px solid var(--line);
+	}
+	.pv-size {
+		color: var(--muted);
+		font-size: 0.72rem;
+		font-variant-numeric: tabular-nums;
+	}
+	/* 실제 리더처럼: 회색 바탕 가운데 한 쪽(그림자). 맞춤은 꽉 채움 */
+	.stage {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		overflow: auto;
+		background: var(--paper-dim);
+		padding: 14px;
+	}
+	.reader {
+		flex: none;
+		overflow: hidden;
+		background: white;
+		box-shadow:
+			0 6px 24px -10px rgb(0 0 0 / 35%),
+			0 0 0 1px rgb(0 0 0 / 6%);
+	}
+	.phone .reader {
+		width: min(360px, 100%);
+		height: min(640px, 100%);
+		border-radius: 14px;
+	}
+	.tablet .reader {
+		width: min(560px, 100%);
+		height: min(760px, 100%);
+		border-radius: 10px;
+	}
+	.stage.fit {
+		padding: 0;
+	}
+	.fit .reader {
+		width: 100%;
+		height: 100%;
+		box-shadow: none;
 	}
 	main {
 		overflow-y: auto;

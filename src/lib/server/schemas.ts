@@ -1,11 +1,14 @@
 import { z } from 'zod';
+import { FONTS, LATIN_FONTS } from '$lib/fonts';
+import type { FontId, LatinFontId } from '$lib/types';
 
 // SvelteKit의 +server.ts는 HTTP 메서드 외의 export를 허용하지 않아 여기에 둔다.
 // /api/settings(부분 갱신)와 /api/project/file(작업파일 검증)이 같이 쓴다.
 
 export const typographySchema = z
 	.object({
-		bodyFont: z.enum(['pretendard', 'noto-serif-kr']).nullable(),
+		bodyFont: z.enum(FONTS.map((f) => f.id) as [FontId, ...FontId[]]).nullable(),
+		latinFont: z.enum(LATIN_FONTS.map((f) => f.id) as [LatinFontId, ...LatinFontId[]]).nullable(),
 		fontSizePx: z.number().min(8).max(40).nullable(),
 		lineHeight: z.number().min(1).max(3),
 		paraSpacingEm: z.number().min(0).max(3),
@@ -14,6 +17,7 @@ export const typographySchema = z
 		bilingual: z.boolean(),
 		sourceScale: z.number().min(0.4).max(1),
 		sourceOpacity: z.number().min(0.2).max(1),
+		codeBlocks: z.boolean(),
 		// CSS에 그대로 들어가므로 형태를 못박는다
 		textColor: z
 			.string()
@@ -49,7 +53,7 @@ export const sessionSchema = z
 	.object({
 		chapterId: z.string().max(40).nullable(),
 		cursor: z.string().max(60).nullable(),
-		filter: z.enum(['all', 'untranslated', 'machine', 'stale']),
+		filter: z.enum(['all', 'untranslated', 'machine', 'stale', 'code']),
 		excluded: z.array(z.string().max(40)).max(2000)
 	})
 	.partial();

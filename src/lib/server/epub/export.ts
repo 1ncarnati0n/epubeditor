@@ -6,7 +6,8 @@ import type { Project } from '$lib/types';
 import { findOpfPath, resolveHref } from './parse';
 import { injectTranslations } from './blocks';
 import { docXml, loadXml } from '$lib/server/xml';
-import { fontById, typographyCss } from '../fonts';
+import { fontById, latinFontById, typographyCss } from '../fonts';
+import { CODE_FONTS } from '$lib/fonts';
 
 const FONTS_SRC_DIR = path.resolve('static/fonts');
 
@@ -20,6 +21,8 @@ export async function exportEpub(
 	const inOpf = (rel: string) => (opfDir === '.' ? rel : `${opfDir}/${rel}`);
 	const cssPath = inOpf('css/epubeditor.css');
 	const font = fontById(project.typography.bodyFont);
+	const latin = font ? latinFontById(project.typography.latinFont) : null;
+	const toWoff2 = (file: string) => file.replace(/\.\w+$/, '.woff2');
 
 	const modified = new Map<string, string>(); // zip 경로 -> 새 XHTML
 	let allText = ''; // 폰트 서브셋용 — 내보내는 문서의 최종 텍스트 전부
@@ -28,7 +31,7 @@ export async function exportEpub(
 		const bytes = entries[chapter.href];
 		if (!bytes) continue;
 		const $ = loadXml(strFromU8(bytes));
-		injectTranslations($, chapter, project.typography.bilingual);
+		injectTranslations($, chapter, project.typography);
 		// 조판 스타일시트를 마지막 <link>로 주입 (기존 스타일 뒤에 와야 이김)
 		const relCss = path.posix.relative(path.posix.dirname(chapter.href), cssPath);
 		const head = $('head');
@@ -43,8 +46,8 @@ export async function exportEpub(
 	manifest.append(
 		`<item id="epubeditor-css" href="css/epubeditor.css" media-type="text/css"/>`
 	);
-	const fontFiles: { file: string; woff2: string; data?: Uint8Array }[] = (font?.files ?? []).map(
-		(f, i) => ({ file: f.file, woff2: f.file.replace(/\.otf$/, '.woff2') })
+	const fontFiles: { file: string; woff2: string; data?: Uint8Array }[] = [font, latin, ...(project.typography.codeBlocks ? CODE_FONTS : [])].flatMap(
+		(def) => (def?.files ?? []).map((f) => ({ file: f.file, woff2: toWoff2(f.file) }))
 	);
 	fontFiles.forEach(({ woff2 }, i) => {
 		manifest.append(
@@ -79,7 +82,7 @@ export async function exportEpub(
 	setDc('creator', project.creator);
 
 	// 폰트 서브셋 (한국어 단행본 기준 수백 KB)
-	if (font) {
+	if (fontFiles.length) {
 		const chars = [...new Set(allText + project.title + printableAscii())].join('');
 		for (const f of fontFiles) {
 			const src = await readFile(path.join(FONTS_SRC_DIR, f.file));
@@ -99,7 +102,7 @@ export async function exportEpub(
 	}
 	files[opfPath] = strToU8(docXml($opf));
 	files[cssPath] = strToU8(
-		typographyCss(project.typography, (file) => `../fonts/${file.replace(/\.otf$/, '.woff2')}`, 'woff2')
+		typographyCss(project.typography, (file) => `../fonts/${toWoff2(file)}`)
 	);
 	for (const f of fontFiles) {
 		if (f.data) files[inOpf(`fonts/${f.woff2}`)] = f.data;

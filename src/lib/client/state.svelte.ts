@@ -1,4 +1,5 @@
 import { browser } from '$app/environment';
+import { looksLikeCode } from '$lib/code';
 import type {
 	Block,
 	BlockStatus,
@@ -21,6 +22,7 @@ type BlockFilter = import('$lib/types').BlockFilter;
 export function matchesFilter(block: Block, filter: BlockFilter): boolean {
 	if (filter === 'all') return true;
 	if (filter === 'stale') return block.stale;
+	if (filter === 'code') return looksLikeCode(block.tag, block.sourceHtml);
 	return block.status === filter;
 }
 

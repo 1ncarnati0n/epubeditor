@@ -18,7 +18,7 @@ export const GET: RequestHandler = async ({ params, url }) => {
 
 	const $ = loadXml(strFromU8(bytes));
 
-	injectTranslations($, chapter, project.typography.bilingual);
+	injectTranslations($, chapter, project.typography);
 
 	// 이미지·스타일시트 경로를 /res/ 로 재작성 (절대 URL·앵커·data:는 그대로).
 	// injectTranslations가 먼저 돌았으므로 **번역문 안에 살아남은 <img>도 여기서 함께 고쳐진다.**
@@ -56,7 +56,7 @@ export const GET: RequestHandler = async ({ params, url }) => {
 
 	// ?base: 글자 크기 덮어쓰기 없이 — 조판 패널이 책 원본 본문 크기를 재는 용도
 	const t = url.searchParams.has('base') ? { ...project.typography, fontSizePx: null } : project.typography;
-	const css = typographyCss(t, (file) => `/fonts/${file}`, 'opentype', true);
+	const css = typographyCss(t, (file) => `/fonts/${file}`, true);
 	const head = $('head');
 	if (head.length) head.append(`<style>${css}</style>`);
 	else $.root().append(`<style>${css}</style>`);
