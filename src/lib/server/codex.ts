@@ -11,7 +11,8 @@ import type {
 	CodexStatus,
 	CodexTranslationScope
 } from '$lib/types';
-import { defaultCodexSettings } from '$lib/types';
+import { defaultCodexSettings, type Block } from '$lib/types';
+import { needsTranslation } from '$lib/code';
 import { broadcast } from './events';
 import { findBlock, getProject, snapshotProject } from './store';
 
@@ -248,8 +249,8 @@ export async function connectCodex(expectedUrl: string): Promise<CodexStatus> {
 	return getCodexStatus(expectedUrl);
 }
 
-function untranslatedCount(chapter: { blocks: { status: string }[] }): number {
-	return chapter.blocks.filter((block) => block.status === 'untranslated').length;
+function untranslatedCount(chapter: { blocks: Block[] }, codeBlocks: boolean): number {
+	return chapter.blocks.filter((block) => needsTranslation(block, codeBlocks)).length;
 }
 
 async function getChapterOrThrow(chapterId: string) {
@@ -496,9 +497,10 @@ type Batch = { chapterId: string; title: string | null; blockIds: string[] };
 /** 잡 시작 시 미번역 블록을 batchSize씩 잘라 큐를 만든다. 이 목록은 도중에 바뀌지 않는다. */
 async function buildQueue(chapterIds: string[], batchSize: number): Promise<Batch[]> {
 	const batches: Batch[] = [];
+	const codeBlocks = (await getProject())?.typography.codeBlocks ?? false;
 	for (const chapterId of chapterIds) {
 		const chapter = await getChapterOrThrow(chapterId);
-		const pending = chapter.blocks.filter((b) => b.status === 'untranslated').map((b) => b.id);
+		const pending = chapter.blocks.filter((b) => needsTranslation(b, codeBlocks)).map((b) => b.id);
 		for (let i = 0; i < pending.length; i += batchSize) {
 			batches.push({ chapterId, title: chapter.title, blockIds: pending.slice(i, i + batchSize) });
 		}
@@ -742,7 +744,7 @@ export async function startTranslation(
 		if (only?.length && chapters.length === 0) {
 			throw new CodexRunnerError('선택한 chapter를 찾지 못했습니다', 400);
 		}
-		const pending = chapters.filter((chapter) => untranslatedCount(chapter) > 0);
+		const pending = chapters.filter((chapter) => untranslatedCount(chapter, project.typography.codeBlocks) > 0);
 		if (pending.length === 0) throw new CodexRunnerError('미번역 block이 없습니다', 409);
 
 		// 되돌릴 지점을 남긴다 — 한 번에 많이 바뀌는 건 이 경로뿐
@@ -763,7 +765,7 @@ export async function startTranslation(
 			chapterTitle: pending[0].title,
 			chapterIndex: 1,
 			chapterCount: pending.length,
-			total: pending.reduce((sum, chapter) => sum + untranslatedCount(chapter), 0),
+			total: pending.reduce((sum, chapter) => sum + untranslatedCount(chapter, project.typography.codeBlocks), 0),
 			startedAt: Date.now(),
 			message: 'Codex 번역을 시작합니다'
 		};

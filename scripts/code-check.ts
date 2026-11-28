@@ -1,5 +1,5 @@
 // npx vite-node scripts/code-check.ts — looksLikeCode 회귀 확인
-import { looksLikeCode as c } from '../src/lib/code';
+import { looksLikeCode as c, needsTranslation } from '../src/lib/code';
 const yes = [
 	'<code>npm install</code>',
 	'$ pip install torch',
@@ -20,4 +20,9 @@ const no = [
 for (const s of yes) if (!c('p', s)) throw new Error('should be code: ' + s);
 for (const s of no) if (c('p', s)) throw new Error('should be prose: ' + s);
 if (c('h2', '<code>x</code>')) throw new Error('only p');
+const blk = (sourceHtml: string) =>
+	({ id: 'x', tag: 'p', sourceHtml, targetHtml: null, status: 'untranslated', updatedAt: 0, srcHash: null, stale: false }) as const;
+if (needsTranslation(blk('import os'), true)) throw new Error('code excluded when on');
+if (!needsTranslation(blk('import os'), false)) throw new Error('code translated when off');
+if (!needsTranslation(blk('A plain sentence here.'), true)) throw new Error('prose translated');
 console.log('code-check OK');

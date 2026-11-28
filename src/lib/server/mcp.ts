@@ -4,6 +4,7 @@ import { chapterSummary, type Block, type Chapter } from '$lib/types';
 import { findBlock, getChapter, getProject, setBlock } from './store';
 import { editorDocDir, forEditor, sanitizeInlineHtml } from './sanitize';
 import { broadcast } from './events';
+import { needsTranslation } from '$lib/code';
 
 function jsonResult(data: unknown) {
 	return { content: [{ type: 'text' as const, text: JSON.stringify(data) }] };
@@ -85,15 +86,20 @@ export async function createMcpServer(): Promise<McpServer> {
 				const project = await getProject();
 				return errorResult(project ? `Unknown chapter "${chapterId}". Call list_chapters.` : NO_BOOK);
 			}
+			const project = await getProject();
 			const wanted = blockIds && new Set(blockIds);
 			const matching = wanted
 				? chapter.blocks.filter((b) => wanted.has(b.id))
 				: status === 'all'
 					? chapter.blocks
-					: chapter.blocks.filter((b) => b.status === status);
+					: status === 'untranslated'
+						? chapter.blocks.filter((b) =>
+								needsTranslation(b, (project?.typography.codeBlocks ?? false))
+							)
+						: chapter.blocks.filter((b) => b.status === status);
 			const page = wanted ? matching : matching.slice(offset, offset + limit);
 			// 번역 직전에 매번 호출되는 곳이라, 사람이 지침을 고치면 여기로 즉시 반영된다
-			const guide = (await getProject())?.translationGuide?.trim();
+			const guide = project?.translationGuide?.trim();
 			return jsonResult({
 				chapter: { id: chapter.id, title: chapter.title },
 				...(guide ? { translationGuide: guide } : {}),
